@@ -575,9 +575,13 @@ func registerGLFWClasses() error {
 					deltaX := objc.Send[float64](event, sel_scrollingDeltaX)
 					deltaY := objc.Send[float64](event, sel_scrollingDeltaY)
 
-					if objc.Send[bool](event, sel_hasPreciseScrollingDeltas) {
+					precise := objc.Send[bool](event, sel_hasPreciseScrollingDeltas)
+					if precise {
 						deltaX *= 0.1
 						deltaY *= 0.1
+					}
+					if deltaX != 0 || deltaY != 0 {
+						lastScrollPrecise.Store(precise)
 					}
 
 					if deltaX != 0 || deltaY != 0 {
