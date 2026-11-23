@@ -19,6 +19,7 @@ package metal
 import (
 	"fmt"
 	"log/slog"
+	"os"
 	"runtime"
 	"time"
 
@@ -29,8 +30,17 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/internal/graphicsdriver/metal/ca"
 )
 
+// steamOverlayPresent (modwars-workspace issue #785, research
+// docs/research/2026-11-11-steam-overlay-macos-cef.md section 7.1): a game
+// started from Steam (SteamEnv=1) presents its frames the way the Steam
+// overlay hooks on macOS: no CAMetalDisplayLink and no
+// presentsWithTransaction, as in fullscreen. It is switched on with
+// MODWARS_MAC_OVERLAY_WINDOW=1 (a launch option) until a real check of the
+// frame pacing says it may be the default.
+var steamOverlayPresent = os.Getenv("SteamEnv") == "1" && os.Getenv("MODWARS_MAC_OVERLAY_WINDOW") == "1"
+
 func (v *view) initDisplayLink() error {
-	if isCAMetalDisplayLinkAvailable() {
+	if isCAMetalDisplayLinkAvailable() && !steamOverlayPresent {
 		if err := v.initCAMetalDisplayLink(); err != nil {
 			return err
 		}
@@ -289,7 +299,7 @@ func (v *view) updatePresentationState() {
 	// synced presentations keep the content from being distorted. The toggle at the beginning
 	// of resizing can show the window background for a moment, which is less noticeable than
 	// the content being distorted during the entire resizing.
-	presentsWithTransaction := !v.isFullscreen() && (!v.vsyncDisabled.Load() || inLiveResize)
+	presentsWithTransaction := !steamOverlayPresent && !v.isFullscreen() && (!v.vsyncDisabled.Load() || inLiveResize)
 	if v.presentsWithTransaction != presentsWithTransaction {
 		if presentsWithTransaction {
 			// Wait until all the drawables queued for asynchronous presentation are presented.
