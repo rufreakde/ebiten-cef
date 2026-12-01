@@ -658,6 +658,14 @@ func (r *remoteBackend) applyCursorShape() {
 	// each tick (see serveLoop).
 }
 
+func (r *remoteBackend) newCursorImage(image.Image, int, int, float64) (*CursorImage, error) {
+	// A guest has no cursor of its own.
+	return nil, errNoCursorImage
+}
+
+func (r *remoteBackend) disposeCursorImage(*CursorImage) {
+}
+
 func (r *remoteBackend) IsFullscreen() bool {
 	return false
 }

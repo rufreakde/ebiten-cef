@@ -1843,7 +1843,7 @@ func (c *Cursor) platformCreateCursor(img *image.NRGBA, xhot, yhot int) error {
 		true,                         // hasAlpha
 		false,                        // isPlanar
 		nsCalibratedRGBColorSpace.ID, // colorSpaceName
-		uintptr(1<<0),                // bitmapFormat: NSBitmapFormatAlphaNonpremultiplied = 1 << 0
+		uintptr(1<<1),                // bitmapFormat: NSBitmapFormatAlphaNonpremultiplied = 1 << 1, as in GLFW's C code
 		uintptr(w*4),                 // bytesPerRow
 		uintptr(32),                  // bitsPerPixel
 	)
@@ -1852,7 +1852,13 @@ func (c *Cursor) platformCreateCursor(img *image.NRGBA, xhot, yhot int) error {
 	}
 
 	// Copy pixel data into the bitmap row by row to honor the image's stride
-	// and non-zero origin.
+	// and non-zero origin. The bytes are red, green, blue, alpha, as the
+	// bitmap format above says.
+	//
+	// The format was 1 << 0 here, which is NSBitmapFormatAlphaFirst: the red
+	// byte was read as the alpha, so a cursor image showed as a white shape,
+	// the more see-through the less red it had. Nothing called CreateCursor
+	// before, so nobody saw it.
 	bitmapData := rep.Send(sel_bitmapData)
 	if bitmapData != 0 {
 		dst := unsafe.Slice((*byte)(unsafe.Pointer(bitmapData)), w*h*4)
@@ -1862,14 +1868,21 @@ func (c *Cursor) platformCreateCursor(img *image.NRGBA, xhot, yhot int) error {
 		}
 	}
 
+	// The image's size and the hot spot are in points. An image made for a
+	// Retina screen holds more pixels than points (CreateCursorWithScale):
+	// its representation keeps every pixel, so the cursor is sharp.
+	scale := c.pixelsPerPoint
+	if scale <= 0 {
+		scale = 1
+	}
 	native := objc.ID(class_NSImage).Send(sel_alloc).Send(sel_initWithSize,
-		cocoa.CGSize{Width: float64(w), Height: float64(h)})
+		cocoa.CGSize{Width: float64(w) / scale, Height: float64(h) / scale})
 	native.Send(sel_addRepresentation, rep)
 
 	cursor := objc.ID(class_NSCursor).Send(sel_alloc).Send(
 		sel_initWithImage_hotSpot,
 		native,
-		cocoa.NSPoint{X: float64(xhot), Y: float64(yhot)})
+		cocoa.NSPoint{X: float64(xhot) / scale, Y: float64(yhot) / scale})
 
 	native.Send(sel_release)
 	rep.Send(sel_release)

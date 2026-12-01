@@ -463,10 +463,50 @@ func (u *glfwBackend) SetCursorMode(mode CursorMode) {
 			return
 		}
 		if mode == CursorModeVisible {
-			if err := u.window.SetCursor(glfwSystemCursors[u.getCursorShape()]); err != nil {
+			if err := u.window.SetCursor(u.cursorToShow()); err != nil {
 				u.setError(err)
 				return
 			}
+		}
+	})
+}
+
+// cursorToShow is the cursor of the window: the cursor image when one is set
+// (SetCursorImage), else the system cursor of the cursor shape. GLFW sets its
+// window's cursor again by itself (at a mouse move on Windows, at a cursor
+// update on macOS), so the cursor image must be GLFW's own to last.
+func (u *glfwBackend) cursorToShow() *glfw.Cursor {
+	if c := u.cursorImage.Load(); c != nil {
+		if native, ok := c.native.(*glfw.Cursor); ok {
+			return native
+		}
+	}
+	return glfwSystemCursors[u.getCursorShape()]
+}
+
+func (u *glfwBackend) newCursorImage(img image.Image, hotX, hotY int, pixelsPerPoint float64) (*CursorImage, error) {
+	var native *glfw.Cursor
+	var err error
+	u.mainThread.Call(func() {
+		if u.isTerminated() {
+			err = errors.New("ui: the game is terminated")
+			return
+		}
+		native, err = glfw.CreateCursorWithScale(img, hotX, hotY, pixelsPerPoint)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &CursorImage{native: native}, nil
+}
+
+func (u *glfwBackend) disposeCursorImage(c *CursorImage) {
+	u.mainThread.Call(func() {
+		if u.isTerminated() {
+			return // glfw.Terminate destroyed every cursor
+		}
+		if native, ok := c.native.(*glfw.Cursor); ok {
+			_ = native.Destroy()
 		}
 	})
 }
@@ -476,7 +516,7 @@ func (u *glfwBackend) applyCursorShape() {
 		if u.isTerminated() {
 			return
 		}
-		if err := u.window.SetCursor(glfwSystemCursors[u.getCursorShape()]); err != nil {
+		if err := u.window.SetCursor(u.cursorToShow()); err != nil {
 			u.setError(err)
 			return
 		}
@@ -542,7 +582,7 @@ func (u *glfwBackend) createWindow() error {
 	if err := u.window.SetInputMode(glfw.CursorMode, driverCursorModeToGLFWCursorMode(u.getInitCursorMode())); err != nil {
 		return err
 	}
-	if err := u.window.SetCursor(glfwSystemCursors[u.getCursorShape()]); err != nil {
+	if err := u.window.SetCursor(u.cursorToShow()); err != nil {
 		return err
 	}
 	if err := u.window.SetTitle(u.desktopWindow.title.Load().(string)); err != nil {

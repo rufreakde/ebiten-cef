@@ -18,7 +18,9 @@ package ui
 
 import (
 	stdcontext "context"
+	"errors"
 	"fmt"
+	"image"
 	"sync"
 	"sync/atomic"
 
@@ -45,6 +47,8 @@ type uiBackend interface {
 	CursorMode() CursorMode
 	SetCursorMode(mode CursorMode)
 	applyCursorShape()
+	newCursorImage(img image.Image, hotX, hotY int, pixelsPerPoint float64) (*CursorImage, error)
+	disposeCursorImage(c *CursorImage)
 	Window() backendWindow
 	Monitor() *Monitor
 	RunOnMainThread(f func())
@@ -109,6 +113,9 @@ type userInterfaceImpl struct {
 	runnableOnUnfocused atomic.Bool
 	fpsMode             atomic.Int32
 	cursorShape         atomic.Int32
+	// cursorImage is the cursor image shown in place of the cursor shape; nil
+	// for none (SetCursorImage).
+	cursorImage atomic.Pointer[CursorImage]
 
 	initMonitor    atomic.Pointer[Monitor]
 	initFullscreen atomic.Bool
@@ -366,6 +373,64 @@ func (u *UserInterface) SetCursorShape(shape CursorShape) {
 		return
 	}
 	b.applyCursorShape()
+}
+
+// CursorImage is a cursor made from an image (ebiten.CursorImage). native is
+// the backend's own cursor.
+type CursorImage struct {
+	native any
+}
+
+// errNoCursorImage is the answer of a backend that has no cursor of its own.
+var errNoCursorImage = errors.New("ui: this backend has no cursor image")
+
+// NewCursorImage makes a cursor from img. It needs a running game: the
+// cursor belongs to the backend's window system.
+func (u *UserInterface) NewCursorImage(img image.Image, hotX, hotY int, pixelsPerPoint float64) (*CursorImage, error) {
+	if u.isTerminated() {
+		return nil, errors.New("ui: the game is terminated")
+	}
+	b := u.runningBackend()
+	if b == nil {
+		return nil, errors.New("ui: a cursor image needs a running game")
+	}
+	return b.newCursorImage(img, hotX, hotY, pixelsPerPoint)
+}
+
+// SetCursorImage shows c in place of the cursor shape; nil shows the shape
+// again.
+func (u *UserInterface) SetCursorImage(c *CursorImage) {
+	if u.isTerminated() {
+		return
+	}
+	if u.cursorImage.Swap(c) == c {
+		return
+	}
+	b := u.runningBackend()
+	if b == nil {
+		return
+	}
+	b.applyCursorShape()
+}
+
+// DisposeCursorImage frees c. When c is the cursor shown, the cursor shape
+// shows again first.
+func (u *UserInterface) DisposeCursorImage(c *CursorImage) {
+	if c == nil {
+		return
+	}
+	wasShown := u.cursorImage.CompareAndSwap(c, nil)
+	if u.isTerminated() {
+		return
+	}
+	b := u.runningBackend()
+	if b == nil {
+		return
+	}
+	if wasShown {
+		b.applyCursorShape()
+	}
+	b.disposeCursorImage(c)
 }
 
 func (u *UserInterface) Window() Window {

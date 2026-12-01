@@ -20,6 +20,7 @@ import (
 	stdcontext "context"
 	"errors"
 	"fmt"
+	"image"
 	"sync"
 
 	"golang.org/x/sync/errgroup"
@@ -245,6 +246,13 @@ func (b *fbdevBackend) SetCursorMode(mode CursorMode) {
 }
 
 func (b *fbdevBackend) applyCursorShape() {
+}
+
+func (b *fbdevBackend) newCursorImage(image.Image, int, int, float64) (*CursorImage, error) {
+	return nil, errNoCursorImage
+}
+
+func (b *fbdevBackend) disposeCursorImage(*CursorImage) {
 }
 
 func (b *fbdevBackend) applyFPSMode() {

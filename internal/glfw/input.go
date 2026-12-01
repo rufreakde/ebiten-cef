@@ -353,6 +353,18 @@ func (w *Window) SetCursorPos(xpos, ypos float64) error {
 }
 
 func CreateCursor(img image.Image, xhot, yhot int) (*Cursor, error) {
+	return CreateCursorWithScale(img, xhot, yhot, 1)
+}
+
+// CreateCursorWithScale is CreateCursor for an image that holds pixelsPerPoint
+// pixels for each point of the screen (a monitor's device scale factor). The
+// hot spot is in the image's pixels.
+//
+// macOS sizes a cursor in points: with the scale of a Retina screen the image
+// is shown at its size in points and stays sharp, and without it an image of
+// 48 pixels would be 48 points large. The other systems show an image's
+// pixels as they are and ignore the scale.
+func CreateCursorWithScale(img image.Image, xhot, yhot int, pixelsPerPoint float64) (*Cursor, error) {
 	if !_glfw.initialized {
 		return nil, NotInitialized
 	}
@@ -369,7 +381,7 @@ func CreateCursor(img image.Image, xhot, yhot int) (*Cursor, error) {
 		draw.Draw(nrgba, nrgba.Bounds(), img, img.Bounds().Min, draw.Src)
 	}
 
-	cursor := &Cursor{}
+	cursor := &Cursor{pixelsPerPoint: pixelsPerPoint}
 	_glfw.cursors = append(_glfw.cursors, cursor)
 
 	if err := cursor.platformCreateCursor(nrgba, xhot, yhot); err != nil {

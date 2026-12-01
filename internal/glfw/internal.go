@@ -196,6 +196,11 @@ type Monitor struct {
 
 type Cursor struct {
 	platform platformCursorState
+
+	// pixelsPerPoint is how many pixels of the cursor's image make one point
+	// of the screen; 0 is 1. Only macOS sizes a cursor in points, the other
+	// systems show an image's pixels as they are (CreateCursorWithScale).
+	pixelsPerPoint float64
 }
 
 type library struct {
